@@ -39,6 +39,9 @@ public class Cage {
     @NotNull(message = "max capacity is mandatory")
     @Column(name = "max_capacity", nullable = false)
     private Integer maxCapacity; //max number of parrots in a cage
+    
+    @Column(name = "created_by")
+    private String createdBy;
 
     
     
@@ -125,5 +128,13 @@ public class Cage {
 
     public void setFoods(List<Food> foods) {
         this.foods = foods;
+    }
+    
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = createdBy;
     }
 }

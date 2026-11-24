@@ -13,7 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -42,15 +44,16 @@ public class ParrotController {
     // 1. CREATE (POST) (insert)
 	// http://localhost:8080/api/parrots		+ body JSON
 	
-    @PostMapping
+	@PostMapping
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public Parrot createParrot(@Valid @RequestBody Parrot parrot) {
+    public Parrot createParrot(@Valid @RequestBody Parrot parrot, Authentication authentication) {
+        parrot.setCreatedBy(authentication.getName());
         return parrotRepository.save(parrot);
     }
     
     
     
-    //prova github
+    
     
     // 2. READ (GET by id) (select)
     // http://localhost:8080/api/parrots/{id}
@@ -101,11 +104,16 @@ public class ParrotController {
     
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public ResponseEntity<Parrot> updateParrot(@PathVariable int id, @Valid @RequestBody Parrot parrotDetails) {
+    public ResponseEntity<Parrot> updateParrot(@PathVariable int id, @Valid @RequestBody Parrot parrotDetails, Authentication authentication) {
         Optional<Parrot> optionalParrot = parrotRepository.findById(id);
-        
+
         if (optionalParrot.isPresent()) {
             Parrot parrot = optionalParrot.get();
+
+            if (!canModifyRecord(parrot.getCreatedBy(), authentication)) {
+                throw new AccessDeniedException("Forbidden: You can only modify parrots created by your own account.");
+            }
+
             parrot.setRingNumber(parrotDetails.getRingNumber());
             parrot.setBreed(parrotDetails.getBreed());
             parrot.setGender(parrotDetails.getGender());
@@ -113,11 +121,11 @@ public class ParrotController {
             parrot.setBirthYear(parrotDetails.getBirthYear());
             parrot.setCage(parrotDetails.getCage());
             parrot.setFoods(parrotDetails.getFoods());
-            
+
             Parrot updatedParrot = parrotRepository.save(parrot);
             return ResponseEntity.ok(updatedParrot);
         } else {
-            return ResponseEntity.notFound().build(); //204 No Content (non ce niente da restiutire nel body della risposta) (a differenza di 204 OK quando ce qualcosa che ritorna nel body)
+            return ResponseEntity.notFound().build();
         }
     }
     
@@ -130,13 +138,16 @@ public class ParrotController {
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public ResponseEntity<Parrot> patchParrot(@PathVariable int id, @RequestBody Parrot parrotUpdates) {
+    public ResponseEntity<Parrot> patchParrot(@PathVariable int id, @RequestBody Parrot parrotUpdates, Authentication authentication) {
         Optional<Parrot> optionalParrot = parrotRepository.findById(id);
-        
+
         if (optionalParrot.isPresent()) {
             Parrot parrot = optionalParrot.get();
-            
-            // Aggiorna solo i campi effettivamente presenti nel JSON
+
+            if (!canModifyRecord(parrot.getCreatedBy(), authentication)) {
+                throw new AccessDeniedException("Forbidden: You can only modify parrots created by your own account.");
+            }
+
             if (parrotUpdates.getRingNumber() != null) parrot.setRingNumber(parrotUpdates.getRingNumber());
             if (parrotUpdates.getBreed() != null) parrot.setBreed(parrotUpdates.getBreed());
             if (parrotUpdates.getGender() != null) parrot.setGender(parrotUpdates.getGender());
@@ -144,7 +155,7 @@ public class ParrotController {
             if (parrotUpdates.getBirthYear() != null) parrot.setBirthYear(parrotUpdates.getBirthYear());
             if (parrotUpdates.getCage() != null) parrot.setCage(parrotUpdates.getCage());
             if (parrotUpdates.getFoods() != null) parrot.setFoods(parrotUpdates.getFoods());
-            
+
             Parrot updatedParrot = parrotRepository.save(parrot);
             return ResponseEntity.ok(updatedParrot);
         } else {
@@ -298,4 +309,21 @@ public class ParrotController {
         // 3. Se la gerarchia è valida, restituiamo la lista dei cibi associati a quel pappagallo
         return ResponseEntity.ok(parrot.getFoods());
     }
+    
+    
+      
+    
+    
+    // Verifica che l'utente autenticato sia il creatore del record oppure un ADMINISTRATOR
+    private boolean canModifyRecord(String createdBy, Authentication authentication) {
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(auth -> auth.getAuthority().equals("ROLE_ADMINISTRATOR"));
+        if (isAdmin) {
+            return true;
+        }
+        return createdBy != null && createdBy.equals(authentication.getName());
+    }
+    
+    
+    
 }

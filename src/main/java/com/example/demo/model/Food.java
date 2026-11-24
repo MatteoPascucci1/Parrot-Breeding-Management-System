@@ -40,6 +40,9 @@ public class Food {
     @NotNull(message = "type of food is mandatory")
     @Column(name = "type", nullable = false)
     private FoodType type;
+    
+    @Column(name = "created_by")
+    private String createdBy;
 
     
  
@@ -105,5 +108,13 @@ public class Food {
 
     public void setCages(List<Cage> cages) {
         this.cages = cages;
+    }
+    
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = createdBy;
     }
 }

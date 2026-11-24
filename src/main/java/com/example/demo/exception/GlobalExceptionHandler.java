@@ -53,12 +53,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
-    // 5. Permessi insufficienti: Scatta quando @PreAuthorize blocca un ruolo non autorizzato -> 403 Forbidden
+    // 5. Permessi insufficienti o tentativo di modifica di un record altrui: Scatta quando @PreAuthorize blocca un ruolo non autorizzato -> 403 Forbidden
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> handleAccessDeniedException(AccessDeniedException ex) {
-        Map<String, String> error = new HashMap<>();
+    	Map<String, String> error = new HashMap<>();
         error.put("error", "Forbidden");
-        error.put("message", "You do not have the required permissions to perform this action.");
+        error.put("message", ex.getMessage() != null ? ex.getMessage() : "You do not have the required permissions to perform this action.");
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
     }
     

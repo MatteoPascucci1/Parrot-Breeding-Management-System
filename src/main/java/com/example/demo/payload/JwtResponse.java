@@ -4,67 +4,73 @@ import java.util.List;
 
 
 
+
 public class JwtResponse { //La risposta JSON restituita dal server dopo un login riuscito
 	
 	
-	
-    private String token;
-    private String type = "Bearer";
+
+    private String accessToken;
+    private String refreshToken;
+    private String tokenType = "Bearer";
     private Long id;
     private String username;
     private List<String> roles;
-    
-    
 
-    public JwtResponse(String accessToken, Long id, String username, List<String> roles) {
-        this.token = accessToken;
+    
+    
+    public JwtResponse(String accessToken, String refreshToken, Long id, String username, List<String> roles) {
+        this.accessToken = accessToken;
+        this.refreshToken = refreshToken;
         this.id = id;
         this.username = username;
         this.roles = roles;
     }
-    
-    
 
-    public String getToken() { 
-    	return token; 
-    }
-    
-    public void setToken(String token) { 
-    	this.token = token; 
+    public String getAccessToken() {
+        return accessToken;
     }
 
-    public String getType() { 
-    	return type; 
-    }
-    
-    public void setType(String type) { 
-    	this.type = type; 
+    public void setAccessToken(String accessToken) {
+        this.accessToken = accessToken;
     }
 
-    public Long getId() { 
-    	return id; 
-    }
-    
-    public void setId(Long id) { 
-    	this.id = id; 
+    public String getRefreshToken() {
+        return refreshToken;
     }
 
-    public String getUsername() { 
-    	return username; 
-    }
-    
-    public void setUsername(String username) { 
-    	this.username = username; 
+    public void setRefreshToken(String refreshToken) {
+        this.refreshToken = refreshToken;
     }
 
-    public List<String> getRoles() { 
-    	return roles; 
+    public String getTokenType() {
+        return tokenType;
     }
-    
-    public void setRoles(List<String> roles) { 
-    	this.roles = roles; 
+
+    public void setTokenType(String tokenType) {
+        this.tokenType = tokenType;
     }
-    
-    
-    
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public List<String> getRoles() {
+        return roles;
+    }
+
+    public void setRoles(List<String> roles) {
+        this.roles = roles;
+    }
 }

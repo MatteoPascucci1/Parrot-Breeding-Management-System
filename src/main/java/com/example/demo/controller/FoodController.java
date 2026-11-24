@@ -13,7 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -39,7 +41,8 @@ public class FoodController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public Food createFood(@Valid @RequestBody Food food) {
+    public Food createFood(@Valid @RequestBody Food food, Authentication authentication) {
+        food.setCreatedBy(authentication.getName());
         return foodRepository.save(food);
     }
     
@@ -85,14 +88,19 @@ public class FoodController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public ResponseEntity<Food> updateFood(@PathVariable int id, @Valid @RequestBody Food foodDetails) {
+    public ResponseEntity<Food> updateFood(@PathVariable int id, @Valid @RequestBody Food foodDetails, Authentication authentication) {
         Optional<Food> optionalFood = foodRepository.findById(id);
-        
+
         if (optionalFood.isPresent()) {
             Food food = optionalFood.get();
+
+            if (!canModifyRecord(food.getCreatedBy(), authentication)) {
+                throw new AccessDeniedException("Forbidden: You can only modify foods created by your own account.");
+            }
+
             food.setName(foodDetails.getName());
             food.setType(foodDetails.getType());
-            
+
             Food updatedFood = foodRepository.save(food);
             return ResponseEntity.ok(updatedFood);
         } else {
@@ -109,16 +117,19 @@ public class FoodController {
     
     @PatchMapping("/{id}")
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public ResponseEntity<Food> patchFood(@PathVariable int id, @RequestBody Food foodUpdates) {
+    public ResponseEntity<Food> patchFood(@PathVariable int id, @RequestBody Food foodUpdates, Authentication authentication) {
         Optional<Food> optionalFood = foodRepository.findById(id);
-        
+
         if (optionalFood.isPresent()) {
             Food food = optionalFood.get();
-            
-            // Aggiorna solo i campi effettivamente presenti nel JSON
+
+            if (!canModifyRecord(food.getCreatedBy(), authentication)) {
+                throw new AccessDeniedException("Forbidden: You can only modify foods created by your own account.");
+            }
+
             if (foodUpdates.getName() != null) food.setName(foodUpdates.getName());
             if (foodUpdates.getType() != null) food.setType(foodUpdates.getType());
-            
+
             Food updatedFood = foodRepository.save(food);
             return ResponseEntity.ok(updatedFood);
         } else {
@@ -261,5 +272,21 @@ public class FoodController {
         
         return ResponseEntity.ok(matchedParrots);
     }
+    
+    
+    
+    
+    
+    // Verifica che l'utente autenticato sia il creatore del record oppure un ADMINISTRATOR
+    private boolean canModifyRecord(String createdBy, Authentication authentication) {
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(auth -> auth.getAuthority().equals("ROLE_ADMINISTRATOR"));
+        if (isAdmin) {
+            return true;
+        }
+        return createdBy != null && createdBy.equals(authentication.getName());
+    }
+    
+    
     
 }

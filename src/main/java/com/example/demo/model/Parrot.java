@@ -53,6 +53,9 @@ public class Parrot {
     @NotNull(message = "birth year is mandatory")
     @Column(name = "birth_year", nullable = false)
     private Integer birthYear; 
+    
+    @Column(name = "created_by")
+    private String createdBy;
 
     
     
@@ -153,5 +156,13 @@ public class Parrot {
 
     public void setFoods(List<Food> foods) {
         this.foods = foods;
+    }
+    
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = createdBy;
     }
 }

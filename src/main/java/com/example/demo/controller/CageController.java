@@ -11,7 +11,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -38,7 +40,8 @@ public class CageController {
     
     @PostMapping
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public Cage createCage(@Valid @RequestBody Cage cage) {
+    public Cage createCage(@Valid @RequestBody Cage cage, Authentication authentication) {
+        cage.setCreatedBy(authentication.getName());
         return cageRepository.save(cage);
     }
     
@@ -84,15 +87,20 @@ public class CageController {
     
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public ResponseEntity<Cage> updateCage(@PathVariable int id, @Valid @RequestBody Cage cageDetails) {
+    public ResponseEntity<Cage> updateCage(@PathVariable int id, @Valid @RequestBody Cage cageDetails, Authentication authentication) {
         Optional<Cage> optionalCage = cageRepository.findById(id);
-        
+
         if (optionalCage.isPresent()) {
             Cage cage = optionalCage.get();
+
+            if (!canModifyRecord(cage.getCreatedBy(), authentication)) {
+                throw new AccessDeniedException("Forbidden: You can only modify cages created by your own account.");
+            }
+
             cage.setCageName(cageDetails.getCageName());
             cage.setMaxCapacity(cageDetails.getMaxCapacity());
             cage.setFoods(cageDetails.getFoods());
-            
+
             Cage updatedCage = cageRepository.save(cage);
             return ResponseEntity.ok(updatedCage);
         } else {
@@ -109,17 +117,20 @@ public class CageController {
     
     @PatchMapping("/{id}")
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
-    public ResponseEntity<Cage> patchCage(@PathVariable int id, @RequestBody Cage cageUpdates) {
+    public ResponseEntity<Cage> patchCage(@PathVariable int id, @RequestBody Cage cageUpdates, Authentication authentication) {
         Optional<Cage> optionalCage = cageRepository.findById(id);
-        
+
         if (optionalCage.isPresent()) {
             Cage cage = optionalCage.get();
-            
-            // Aggiorna solo i campi effettivamente presenti nel JSON
+
+            if (!canModifyRecord(cage.getCreatedBy(), authentication)) {
+                throw new AccessDeniedException("Forbidden: You can only modify cages created by your own account.");
+            }
+
             if (cageUpdates.getCageName() != null) cage.setCageName(cageUpdates.getCageName());
             if (cageUpdates.getMaxCapacity() != null) cage.setMaxCapacity(cageUpdates.getMaxCapacity());
             if (cageUpdates.getFoods() != null) cage.setFoods(cageUpdates.getFoods());
-            
+
             Cage updatedCage = cageRepository.save(cage);
             return ResponseEntity.ok(updatedCage);
         } else {
@@ -261,4 +272,21 @@ public class CageController {
         
         return ResponseEntity.ok(matchedParrots);
     }
+    
+    
+    
+    
+    
+    // Verifica che l'utente autenticato sia il creatore del record oppure un ADMINISTRATOR
+    private boolean canModifyRecord(String createdBy, Authentication authentication) {
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(auth -> auth.getAuthority().equals("ROLE_ADMINISTRATOR"));
+        if (isAdmin) {
+            return true;
+        }
+        return createdBy != null && createdBy.equals(authentication.getName());
+    }
+    
+    
+    
 }

@@ -2,11 +2,14 @@ package com.example.demo.security;
 
 import java.security.Key;
 import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.*;
@@ -40,14 +43,32 @@ public class JwtUtils {
     public String generateJwtToken(Authentication authentication) {
         UserDetailsImpl userPrincipal = (UserDetailsImpl) authentication.getPrincipal();
 
+        List<String> roles = userPrincipal.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toList());
+
         return Jwts.builder()
-                .setSubject((userPrincipal.getUsername()))
+        		.setHeaderParam("typ", "JWT")
+                .setSubject(userPrincipal.getUsername())
+                .claim("roles", roles)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))
                 .signWith(key(), SignatureAlgorithm.HS256)
                 .compact();
     }
 
+    
+    // Genera un token JWT partendo da username e lista ruoli (usato sia al login sia al refresh)
+    public String generateTokenFromUsername(String username, List<String> roles) {
+        return Jwts.builder()
+                .setHeaderParam("typ", "JWT")
+                .setSubject(username)
+                .claim("roles", roles)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date((new Date()).getTime() + jwtExpirationMs))
+                .signWith(key(), SignatureAlgorithm.HS256)
+                .compact();
+    }
     
     private Key key() {
         return Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
@@ -61,7 +82,14 @@ public class JwtUtils {
     }
 
     
-    // 3. Controlla che il token non sia scaduto o falsificato. Quando un utente dopo essersi loggato ritorna per chiamare un API, ricalcola la firma (Signature) usando jwtSecret. Se qualcuno ha provato a manomettere il Payload (ad esempio alterando lo username o i permessi), la firma non combacia più e il server respinge la richiesta.
+    // 3. Estrae la data di scadenza leggendo il Payload del token (usato dal logout)
+    public Date getExpirationDateFromJwtToken(String token) {
+        return Jwts.parserBuilder().setSigningKey(key()).build()
+                .parseClaimsJws(token).getBody().getExpiration();
+    }
+    
+    
+    // 4. Controlla che il token non sia scaduto o falsificato. Quando un utente dopo essersi loggato ritorna per chiamare un API, ricalcola la firma (Signature) usando jwtSecret. Se qualcuno ha provato a manomettere il Payload (ad esempio alterando lo username o i permessi), la firma non combacia più e il server respinge la richiesta.
     public boolean validateJwtToken(String authToken) {
         try {
             Jwts.parserBuilder().setSigningKey(key()).build().parse(authToken);

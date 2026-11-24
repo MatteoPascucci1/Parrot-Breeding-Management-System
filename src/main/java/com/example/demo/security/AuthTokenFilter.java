@@ -33,7 +33,9 @@ public class AuthTokenFilter extends OncePerRequestFilter { //controllo eseguito
 
     @Autowired
     private UserDetailsServiceImpl userDetailsService;
-   
+
+    @Autowired
+    private TokenBlacklistService tokenBlacklistService;
 
     private static final Logger logger = LoggerFactory.getLogger(AuthTokenFilter.class);
 
@@ -44,7 +46,7 @@ public class AuthTokenFilter extends OncePerRequestFilter { //controllo eseguito
             throws ServletException, IOException {
         try {
             String jwt = parseJwt(request);
-            if (jwt != null && jwtUtils.validateJwtToken(jwt)) {
+            if (jwt != null && !tokenBlacklistService.isTokenBlacklisted(jwt) && jwtUtils.validateJwtToken(jwt)) {
                 String username = jwtUtils.getUserNameFromJwtToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
