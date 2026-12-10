@@ -12,9 +12,11 @@ import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,6 +50,9 @@ public class ParrotController {
     @PreAuthorize("hasAnyRole('MEMBER', 'ADMINISTRATOR')")
     public Parrot createParrot(@Valid @RequestBody Parrot parrot, Authentication authentication) {
         parrot.setCreatedBy(authentication.getName());
+        if (parrot.getReservationStatus() == null || parrot.getReservationStatus().isBlank()) {
+            parrot.setReservationStatus("AVAILABLE");
+        }
         return parrotRepository.save(parrot);
     }
     
@@ -59,17 +64,23 @@ public class ParrotController {
     // http://localhost:8080/api/parrots/{id}
     
     @GetMapping("/{id}")
-    public ResponseEntity<Parrot> getParrotById(@PathVariable int id) {
-        Optional<Parrot> parrot = parrotRepository.findById(id);
-        return parrot.map(ResponseEntity::ok)
-                     .orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<Parrot> getParrotById(@PathVariable int id, Authentication authentication) {
+        Optional<Parrot> optionalParrot = parrotRepository.findById(id);
+        if (optionalParrot.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Parrot parrot = optionalParrot.get();
+        if (!canViewParrot(parrot, authentication)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(parrot);
     }
     
     
     
     
     
-    // 3. READ (GET all) (select) (lista con Paginazione e Filtraggio) 
+    // 3. READ (GET all) (select) (lista con Paginazione, Filtraggio e Visibilità per Ruolo) 
     // http://localhost:8080/api/parrots (all) + ?page=0&size=5&breed=Ara (per pagination e filtering)
     
     @GetMapping
@@ -78,21 +89,28 @@ public class ParrotController {
             @RequestParam(required = false) String gender,
             @RequestParam(required = false) Integer ageMonths, 
             @RequestParam(required = false) Integer birthYear, 
-            Pageable pageable) {
+            Pageable pageable,
+            Authentication authentication) {
         
-        if (breed != null && gender != null) {
-            return parrotRepository.findByBreedAndGender(breed, gender, pageable);
-        } else if (breed != null) {
-            return parrotRepository.findByBreed(breed, pageable);
-        } else if (gender != null) {
-            return parrotRepository.findByGender(gender, pageable);
-        } else if (ageMonths != null) {
-            return parrotRepository.findByAgeMonths(ageMonths, pageable);
-        } else if (birthYear != null) {
-            return parrotRepository.findByBirthYear(birthYear, pageable);
-        } else {
-            return parrotRepository.findAll(pageable);
-        }
+        boolean authenticated = isAuthenticated(authentication);
+        boolean admin = isAdmin(authentication);
+        boolean member = isMember(authentication);
+        String username = authenticated ? authentication.getName() : null;
+        String breedPattern = (breed != null && !breed.isBlank())
+                ? "%" + breed.trim().toLowerCase() + "%"
+                : null;
+        String genderFilter = (gender != null && !gender.isBlank()) ? gender : null;
+
+        return parrotRepository.findVisibleParrots(
+                admin,
+                member,
+                username,
+                breedPattern,
+                genderFilter,
+                ageMonths,
+                birthYear,
+                pageable
+        );
     }    
     
 
@@ -191,11 +209,14 @@ public class ParrotController {
     // http://localhost:8080/api/parrots/{id}/details
     
     @GetMapping("/{id}/details")
-    public ResponseEntity<Map<String, Object>> getParrotCombinedProfile(@PathVariable int id) {
+    public ResponseEntity getParrotCombinedProfile(@PathVariable int id, Authentication authentication) {
         Optional<Parrot> optionalParrot = parrotRepository.findById(id);
         
         if (optionalParrot.isPresent()) {
             Parrot parrot = optionalParrot.get();
+            if (!canViewParrot(parrot, authentication)) {
+                return ResponseEntity.notFound().build();
+            }
             
             Map<String, Object> combinedProfile = new HashMap<>();
             combinedProfile.put("parrotInfo", parrot);
@@ -207,6 +228,9 @@ public class ParrotController {
             return ResponseEntity.notFound().build();
         }
     }
+    
+    
+    
     
     
     
@@ -283,7 +307,7 @@ public class ParrotController {
     
     
     
-    // 11. METODO GERARCHICO (Hierarchical Endpoint) (TRIPLO) ???logica url???
+    // 11. METODO GERARCHICO (Hierarchical Endpoint) (TRIPLO) 
     // Restituisce tutti i cibi che mangia un determinato pappagallo, solo se si trova in una determinata gabbia (la sua) (come il metodo di Cage getFoodsByCageAndParrot)
     // http://localhost:8080/api/parrots/{id}/cage/{id}/foods
     
@@ -311,7 +335,140 @@ public class ParrotController {
     }
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+  
+
+    // 12. (PUT) PRENOTAZIONE DA PARTE DI UN UTENTE GUEST 
+    // http://localhost:8080/api/parrots/{id}/reserve
+    
+    @PutMapping("/{id}/reserve")
+    @PreAuthorize("hasRole('GUEST')")
+    public ResponseEntity<?> reserveParrot(@PathVariable int id, Authentication authentication) {
+        Optional<Parrot> optionalParrot = parrotRepository.findById(id);
+        if (optionalParrot.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Parrot parrot = optionalParrot.get();
+        String status = parrot.getReservationStatus();
+
+        if (status != null && !"AVAILABLE".equals(status)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", "This parrot is no longer available for reservation."));
+        }
+
+        parrot.setReservationStatus("RESERVED");
+        parrot.setReservedBy(authentication.getName());
+        Parrot saved = parrotRepository.save(parrot);
+
+        return ResponseEntity.ok(saved);
+    }
+
+    
+  
+    // 13. (PUT) CONFERMA ACQUISTO DA PARTE DELL'ADMINISTRATOR
+    // http://localhost:8080/api/parrots/{id}/paid
+ 
+    @PutMapping("/{id}/paid")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ResponseEntity<?> markParrotAsPaid(@PathVariable int id) {
+        Optional<Parrot> optionalParrot = parrotRepository.findById(id);
+        if (optionalParrot.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Parrot parrot = optionalParrot.get();
+        if (!"RESERVED".equals(parrot.getReservationStatus())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Only reserved parrots can be marked as paid."));
+        }
+
+        parrot.setReservationStatus("SOLD");
+        parrot.setCage(null);
+        Parrot saved = parrotRepository.save(parrot);
+
+        return ResponseEntity.ok(saved);
+    }
+
+    
+    
+    // 14. RIFIUTO PRENOTAZIONE DA PARTE DELL'ADMINISTRATOR
+    // http://localhost:8080/api/parrots/{id}/deny
+    
+    @PutMapping("/{id}/deny")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ResponseEntity<?> denyParrotReservation(@PathVariable int id) {
+        Optional<Parrot> optionalParrot = parrotRepository.findById(id);
+        if (optionalParrot.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Parrot parrot = optionalParrot.get();
+        if (!"RESERVED".equals(parrot.getReservationStatus())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Only reserved parrots can be denied."));
+        }
+
+        parrot.setReservationStatus("AVAILABLE");
+        parrot.setReservedBy(null);
+        Parrot saved = parrotRepository.save(parrot);
+
+        return ResponseEntity.ok(saved);
+    }
+
+    // --- HELPER PRIVATI ---
+
+    private boolean isAuthenticated(Authentication authentication) {
+        return authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        if (!isAuthenticated(authentication)) return false;
+        return authentication.getAuthorities().stream()
+                .anyMatch(auth -> auth.getAuthority().equals("ROLE_ADMINISTRATOR"));
+    }
+
+    private boolean isMember(Authentication authentication) {
+        if (!isAuthenticated(authentication)) return false;
+        return authentication.getAuthorities().stream()
+                .anyMatch(auth -> auth.getAuthority().equals("ROLE_MEMBER"));
+    }
+   
+    private boolean canViewParrot(Parrot parrot, Authentication authentication) {
+        if (isAdmin(authentication)) {
+            return true;
+        }
+        String status = parrot.getReservationStatus();
+        if ("SOLD".equals(status)) {
+            return false;
+        }
+        if (status == null || "AVAILABLE".equals(status)) {
+            return true;
+        }
+        if ("RESERVED".equals(status)) {
+            if (!isAuthenticated(authentication)) return false;
+            if (isMember(authentication)) return true;
+            return parrot.getReservedBy() != null && parrot.getReservedBy().equals(authentication.getName());
+        }
+        return false;
+    }
+    
       
+    
+    
+    
+    
+    
+    
     
     
     // Verifica che l'utente autenticato sia il creatore del record oppure un ADMINISTRATOR

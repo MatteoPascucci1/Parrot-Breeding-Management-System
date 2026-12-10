@@ -59,6 +59,15 @@ public class Parrot {
 
     
     
+    @Column(name = "reservation_status")
+    private String reservationStatus = "AVAILABLE";  // Stato prenotazione: "AVAILABLE", "RESERVED", "SOLD"
+
+    @Column(name = "reserved_by")
+    private String reservedBy; // Username del GUEST che ha prenotato il pappagallo
+
+    
+    
+    
  // Relazione ManyToOne verso Cage (MOLTI pappagalli possono stare in UNA gabbia)
     @ManyToOne//(cascade = CascadeType.MERGE) //invece di provare a creare un nuovo Parrot da zero (o di schiantarsi perché mancano i campi obbligatori), Hibernate fa un merge: va a prendere i dati completi che già esistono nel database per quell'ID e li unisce alla transazione corrente, permettendo il salvataggio pulito dell'associazione.
     @JoinColumn(name = "cage_id") //cage_id è foreign key di Parrot, Parrot è lato attivo nella relazione join con Cage
@@ -164,5 +173,21 @@ public class Parrot {
 
     public void setCreatedBy(String createdBy) {
         this.createdBy = createdBy;
+    }
+    
+    public String getReservationStatus() {
+        return reservationStatus;
+    }
+
+    public void setReservationStatus(String reservationStatus) {
+        this.reservationStatus = reservationStatus;
+    }
+
+    public String getReservedBy() {
+        return reservedBy;
+    }
+
+    public void setReservedBy(String reservedBy) {
+        this.reservedBy = reservedBy;
     }
 }

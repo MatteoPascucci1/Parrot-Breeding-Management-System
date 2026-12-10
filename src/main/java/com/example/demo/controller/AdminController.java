@@ -8,6 +8,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ import com.example.demo.model.User;
 import com.example.demo.payload.MessageResponse;
 import com.example.demo.repository.RoleRepository;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.security.RefreshTokenService;
 
 
 
@@ -39,6 +41,9 @@ public class AdminController {
 
     @Autowired
     private RoleRepository roleRepository;
+    
+    @Autowired
+    private RefreshTokenService refreshTokenService;
 
     
     
@@ -54,10 +59,20 @@ public class AdminController {
     	
         return userRepository.findByMemberPendingTrue();
     }
+    
+    
+    
+    // 2.  READ (GET all) (select)									Visualizza TUTTI gli utenti registrati nel sistema (GUEST, MEMBER, ADMINISTRATOR)
+    // http://localhost:8080/api/admin/users
+    
+    @GetMapping("/users")
+    public List<User> getAllUsers() {
+        return userRepository.findAll();
+    }
 
    
     
-    // 2. UPDATE (PUT) (update)										Approva un utente e promuovilo a ROLE_MEMBER
+    // 3. UPDATE (PUT) (update)										Approva un utente e promuovilo a ROLE_MEMBER
     // http://localhost:8080/api/admin/approve-member/{userId}
     
     @PutMapping("/approve-member/{userId}")
@@ -99,16 +114,26 @@ public class AdminController {
     
     
    
-    // 3. DELETE (DELETE) (delete)								Elimina un utente
+    // 4. DELETE (DELETE) (delete)								Elimina un utente
     // http://localhost:8080/api/admin/users/{userId}
     
     @DeleteMapping("/users/{userId}")
-    public ResponseEntity<?> deleteUser(@PathVariable Long userId) {
-    	
-        if (!userRepository.existsById(userId)) {
+    public ResponseEntity<?> deleteUser(@PathVariable Long userId, Authentication authentication) {
+        Optional<User> optionalUser = userRepository.findById(userId);
+        if (optionalUser.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        userRepository.deleteById(userId);
+
+        User user = optionalUser.get();
+
+        if (authentication != null && user.getUsername().equals(authentication.getName())) {
+            return ResponseEntity.badRequest()
+                    .body(new MessageResponse("Error: You cannot delete your own administrator account."));
+        }
+
+        refreshTokenService.deleteByUsername(user.getUsername());
+        userRepository.delete(user);
+
         return ResponseEntity.ok(new MessageResponse("User deleted successfully."));
     }
     
